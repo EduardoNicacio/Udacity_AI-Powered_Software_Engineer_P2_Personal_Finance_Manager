@@ -50,7 +50,7 @@ starter/
 
 This project uses Python's built-in unittest framework. All tests run from the `starter/` directory.
 
-To run all tests (17 tests):
+To run all tests (20 tests):
 
 ```bash
 python -m unittest discover
@@ -79,6 +79,56 @@ python -m unittest balance.test_balance_observer
 5. Add Unit Tests – Write tests for all implemented functionality.
 6. Choose and Implement a Fourth Pattern – Pick one additional design pattern (e.g., Strategy, Command, Decorator, etc.) and integrate it into your project.
 7. Provide a Reflection – Add a short write-up in your repo (README or separate file) explaining your design choices.
+
+## Design Reflection
+
+Each pattern below addresses a problem that came up while building the app. The
+examples are drawn from the code and tests in `starter/`.
+
+### Singleton — one shared balance
+
+Every transaction must update the same net-worth number, so `Balance`
+(`balance/balance.py`) guarantees a single instance via `__new__`. The trade-off
+is global state, which can leak between tests. `Balance.reset()` clears both the
+balance and the registered observers, and `test_balance.py` calls it in `setUp`
+so each test starts from a clean baseline.
+
+### Adapter — insulating the domain from external data
+
+The freelance platform exposes `ExternalFreelanceIncome`, a shape the rest of the
+app should never see. `TransactionAdapter`
+(`transaction/transaction_adapter.py`) maps it onto the native `Transaction`
+model. The first version dropped the source context, so `Transaction` gained
+optional `invoice_id` and `description` fields, and
+`test_transaction_adapter.py` asserts the invoice ID and project description
+survive the conversion. The adapter handles one source today; multiple vendors
+would call for a family of adapters behind a common interface.
+
+### Observer — reactions without touching `Balance`
+
+Alerting and printing are reactions to balance changes, not balance logic, so
+`Balance` publishes updates to registered observers
+(`balance/balance_observer.py`). Adding a new reaction such as email or push
+requires no change to `Balance`, and `main.py` registers
+`LowBalanceAlertObserver` and `PrintObserver` from outside the class. The
+subtlety was flag semantics: `LowBalanceAlertObserver.update()` assigns the
+current result (`balance < threshold`) instead of latching, so the alert turns
+off again when the balance recovers — verified by the threshold-crossing tests
+in `test_balance_observer.py`. Notifications are synchronous, so a slow observer
+would block the update; acceptable at this scale.
+
+### Strategy — interchangeable budgeting rules
+
+Budget planning is a behavior that varies, so it lives behind
+`IBudgetStrategy.execute()` (`strategy/budget_strategy.py`). `main.py` selects
+`FiftyThirtyTwentyStrategy`. Both it and `ZeroBasedBudgetStrategy` receive the
+current balance and return a dictionary mapping category names to allocated
+amounts. Because the rules share one interface, switching to the zero-based rule
+changes only the budgeting policy while the transaction and balance logic stays
+the same, and `test_strategy_interchangeability` validates both implementations
+through that shared contract. The demo's $687.50 needs / $412.50 wants /
+$275.00 savings split comes from the 50/30/20 strategy applied to the final
+$1,375 balance, while the zero-based alternative is exercised in the tests.
 
 ## Built With
 

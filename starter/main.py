@@ -48,6 +48,8 @@ def main():
     # Apply all transactions to balance
     for txn in all_transactions:
         balance.apply_transaction(txn)
+        if low_balance_observer.alert_triggered:
+            print("Warning: balance is below the configured threshold.")
 
     print()
     print(balance.summary())
